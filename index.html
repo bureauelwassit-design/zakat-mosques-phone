@@ -136,7 +136,9 @@
       display: flex; justify-content: space-between; align-items: center; gap: 10px;
       padding: 12px 0; border-bottom: 1px solid #e2e8f0;
     }
+    .dean-mosque-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
     .dean-mosque-item:last-child { border-bottom: none; }
+    .dean-mobile-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
     .dean-detail-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px;
     }
@@ -144,6 +146,17 @@
       padding: 10px; border-radius: 9px; background: #f0fdf4; border: 1px solid #bbf7d0;
     }
     .dean-detail-stat strong { display: block; color: #0f5132; margin-top: 4px; }
+    .dean-finance-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 8px; margin-top: 10px;
+    }
+    .dean-finance-card {
+      padding: 10px; border: 1px solid #cbd5e1; border-radius: 9px; background: #f8fafc; line-height: 1.7;
+    }
+    .dean-finance-card strong { display: block; color: #0f5132; }
+    .dean-roster-item {
+      padding: 10px 0; border-bottom: 1px solid #e2e8f0; line-height: 1.7;
+    }
+    .dean-roster-item:last-child { border-bottom: 0; }
     .top-actions {
       display: flex; justify-content: space-between; align-items: center;
       margin-bottom: 12px; gap: 8px; flex-wrap: wrap;
@@ -170,8 +183,9 @@
   <main class="container">
     <!-- شاشة تسجيل الدخول -->
     <div id="login-card" class="card">
-      <div class="card-title">🔑 دخول الإمام (مرة واحدة على الهاتف)</div>
+      <div class="card-title">🔑 دخول المسجد أو العميد</div>
       <div id="login-err" class="alert-box alert-err"></div>
+      <p class="sync-note">للتسجيل المباشر للمستفيدين وتسجيل المالية وتصوير الوثائق وإرسالها، استخدم كود المسجد وPIN الهاتف. كود العميد للقراءة والتدقيق فقط. لا يحتاج الإمام إلى سكانر؛ يمكنه تصوير البطاقة أو الملف بكاميرا الهاتف.</p>
       <div class="form-group">
         <label>كود تفعيل المسجد أو العميد (نفس كود الحاسوب)</label>
         <input type="text" id="inp-code" class="code-input" autocomplete="username" autocapitalize="characters" placeholder="مثال: MD-1000" style="text-transform:uppercase;">
@@ -196,20 +210,39 @@
       <div id="dash-msg" class="alert-box"></div>
 
       <div id="dean-mobile-view" style="display:none;">
-        <div class="card">
-          <div class="card-title">🏛️ ملخص البلدية — للاطلاع فقط</div>
-          <div id="dean-mobile-summary" class="dean-detail-grid"></div>
+        <div class="nav-tabs dean-mobile-tabs">
+          <button type="button" class="nav-tab" id="dean-mobile-tab-own" onclick="switchDeanMobileSection('own')">🕌 مسجدي</button>
+          <button type="button" class="nav-tab" id="dean-mobile-tab-city" onclick="switchDeanMobileSection('city')">🏛️ مساجد البلدية</button>
         </div>
-        <div class="card">
-          <div class="card-title">🕌 مساجد بلدية العميد</div>
-          <div id="dean-mobile-mosques"></div>
-        </div>
-        <div id="dean-mobile-detail" class="card" style="display:none;">
-          <div class="card-title">
-            <span id="dean-mobile-detail-title">تفاصيل المسجد</span>
-            <button type="button" class="btn btn-logout" onclick="closeDeanMobileMosqueDetail()">رجوع إلى المساجد</button>
+        <div id="dean-mobile-own-view" style="display:none;">
+          <div class="card">
+            <div class="card-title">🕌 بيانات مسجدي — قراءة فقط</div>
+            <div id="dean-mobile-own-status" class="sync-note">جاري تحميل بيانات المسجد...</div>
           </div>
-          <div id="dean-mobile-detail-content"></div>
+          <div id="dean-mobile-own-detail" class="card" style="display:none;">
+            <div class="card-title">
+              <span id="dean-mobile-own-detail-title">مسجدي</span>
+              <button type="button" class="btn btn-logout" onclick="closeDeanMobileMosqueDetail('own')">إغلاق التفاصيل</button>
+            </div>
+            <div id="dean-mobile-own-detail-content"></div>
+          </div>
+        </div>
+        <div id="dean-mobile-city-view" style="display:none;">
+          <div class="card">
+            <div class="card-title">🏛️ ملخص البلدية — قراءة فقط</div>
+            <div id="dean-mobile-summary" class="dean-detail-grid"></div>
+          </div>
+          <div class="card">
+            <div class="card-title">🕌 مساجد بلدية العميد — اضغط «عرض التفاصيل» للمسجلين والكشف المالي</div>
+            <div id="dean-mobile-mosques"></div>
+          </div>
+          <div id="dean-mobile-detail" class="card" style="display:none;">
+            <div class="card-title">
+              <span id="dean-mobile-detail-title">تفاصيل المسجد</span>
+              <button type="button" class="btn btn-logout" onclick="closeDeanMobileMosqueDetail('city')">رجوع إلى المساجد</button>
+            </div>
+            <div id="dean-mobile-detail-content"></div>
+          </div>
         </div>
       </div>
 
@@ -277,11 +310,11 @@
       <!-- تبويب 2: إضافة مستفيد + مسح البطاقة البيومترية بالكاميرا -->
       <div id="section-ben" style="display:none;">
         <div class="card">
-          <div class="card-title"><span>👤 إضافة ملف مستفيد جديد</span></div>
+          <div class="card-title"><span>👤 تسجيل مستفيد مباشرة من الهاتف</span></div>
           <div id="ben-msg" class="alert-box"></div>
 
           <div class="scan-box">
-            <div class="scan-box-title">🪪 مسح البطاقة البيومترية بالكاميرا وتوزيع البيانات آلياً</div>
+            <div class="scan-box-title">🪪 صوّر البطاقة البيومترية بكاميرا الهاتف (بدون سكانر)</div>
             <input type="file" id="biometric-camera-input" accept="image/*" capture="environment" style="display:none;" onchange="handleBiometricScan(event)">
             <button type="button" class="btn btn-scan" id="scan-bio-btn" onclick="document.getElementById('biometric-camera-input').click()">
               📸 تصوير / اختيار البطاقة البيومترية
@@ -411,10 +444,10 @@
       <!-- تبويب 4: تصوير بطاقة أو ملف وإرساله للحاسوب لإكمال العمل -->
       <div id="section-doc" style="display:none;">
         <div class="card">
-          <div class="card-title"><span>📷 تصوير بطاقة أو ملف وإرساله للحاسوب</span></div>
+          <div class="card-title"><span>📷 تصوير البطاقة أو الملف وإرساله للحاسوب (بديل السكانر)</span></div>
           <div id="doc-msg" class="alert-box"></div>
           <p class="sync-note" style="margin-bottom:12px;">
-            صوّر بطاقة تعريف أو وثيقة أو ملفاً ورقياً ليصل مباشرة إلى برنامج الحاسوب وعميد المساجد ويُكمِل المسؤول على الحاسوب تسجيله.
+            صوّر بطاقة التعريف أو الوثيقة أو ملف المستفيد بكاميرا الهاتف وأرسلها إلى صندوق الوارد في برنامج الحاسوب ليُرفقها المسؤول بملف المستفيد. لا يلزم وجود سكانر.
           </p>
 
           <form id="doc-form" onsubmit="handleDocSubmit(event)">
@@ -476,6 +509,7 @@
 
     let latestDocDataUrl = '';
     let currentDeanMobileMosques = [];
+    let currentDeanMobileOwnMosqueId = '';
 
     function escapeHtml(text) {
       return String(text || '')
@@ -790,51 +824,197 @@
       const balances = summary.balances || summary;
       const mosques = Array.isArray(data.mosques) ? data.mosques : [];
       currentDeanMobileMosques = mosques;
+      const ownMosque = data.ownMosque || data.personalMosque || dean.ownMosque || dean.mosque || data.mosque || {};
+      const ownMosqueId = getDeanMobileMosqueId(ownMosque)
+        || dean.mosqueId || dean.mosque_id
+        || getDeanMobileMosqueId(mosques.find((mosque) => mosque && (mosque.isMine || mosque.is_mine || mosque.isOwnMosque)));
+      currentDeanMobileOwnMosqueId = ownMosqueId || '';
+
+      const sumMosqueValue = (selector) => mosques.reduce((sum, mosque) => sum + (Number(selector(mosque)) || 0), 0);
       const mosqueCount = Number(totals.totalMosques ?? summary.mosqueCount ?? mosques.length) || 0;
-      const beneficiaryCount = Number(totals.activeBeneficiaries ?? totals.totalBeneficiaries ?? 0) || 0;
+      const beneficiaryCount = Number(totals.activeBeneficiaries ?? totals.totalBeneficiaries
+        ?? sumMosqueValue((mosque) => mosque.totals?.activeBeneficiaries ?? mosque.activeBeneficiaries ?? mosque.beneficiaryCount)) || 0;
+      const memberCount = Number(totals.totalMembers ?? totals.memberCount
+        ?? sumMosqueValue((mosque) => mosque.totals?.totalMembers ?? mosque.totalMembers ?? mosque.membersCount)) || beneficiaryCount;
+      const totalIncome = Number(totals.totalIncome
+        ?? sumMosqueValue((mosque) => mosque.totals?.totalIncome ?? mosque.totalIncome)) || 0;
+      const totalBalance = Number(balances.totalBalance ?? balances.total
+        ?? sumMosqueValue((mosque) => mosque.balances?.total ?? mosque.totalBalance)) || 0;
 
       document.getElementById('hdr-title').textContent = `🏛️ لوحة عميد البلدية${dean.deanName ? ` — ${dean.deanName}` : ''}`;
       document.getElementById('hdr-sub').textContent = `${dean.baladiyaName || summary.baladiyaName || ''} / ${dean.wilayaName || summary.wilayaName || ''} — للاطلاع والقراءة فقط`;
       document.getElementById('dean-mobile-summary').innerHTML = `
         <div class="dean-detail-stat">عدد المساجد<strong>${mosqueCount}</strong></div>
-        <div class="dean-detail-stat">المسجلون<strong>${beneficiaryCount}</strong></div>
-        <div class="dean-detail-stat">إجمالي المداخيل<strong>${fmtMoney(totals.totalIncome || 0)}</strong></div>
-        <div class="dean-detail-stat">الأرصدة المتاحة<strong>${fmtMoney(balances.totalBalance ?? balances.total ?? 0)}</strong></div>`;
+        <div class="dean-detail-stat">ملفات المستفيدين<strong>${beneficiaryCount}</strong></div>
+        <div class="dean-detail-stat">مجموع الأفراد المستفيدين<strong>${memberCount}</strong></div>
+        <div class="dean-detail-stat">مجموع مداخيل المساجد<strong>${fmtMoney(totalIncome)}</strong></div>
+        <div class="dean-detail-stat">الأرصدة المتاحة<strong>${fmtMoney(totalBalance)}</strong></div>`;
+
+      document.getElementById('dean-mobile-own-status').textContent = ownMosqueId
+        ? `المسجد المرتبط بحساب العميد: ${ownMosque.name || ownMosque.mosqueName || 'مسجدي'}. تُعرض بياناته التفصيلية للقراءة فقط.`
+        : 'لم تُرجع السحابة معرّف مسجد خاصاً بحساب العميد. يمكن متابعة تفاصيل بقية المساجد من تبويب «مساجد البلدية».';
 
       const listEl = document.getElementById('dean-mobile-mosques');
       listEl.innerHTML = mosques.length
-        ? mosques.map((mosque, index) => `
+        ? mosques.map((mosque, index) => {
+          const mosqueTotals = mosque.totals || {};
+          const mosqueBalances = mosque.balances || {};
+          const mosqueId = getDeanMobileMosqueId(mosque);
+          return `
             <div class="dean-mosque-item">
               <div>
                 <strong>🕌 ${escapeHtml(mosque.name || mosque.mosqueName || 'مسجد')}</strong>
                 <div class="sync-note">${escapeHtml(mosque.baladiyaName || '')}${mosque.imamName ? ` — الإمام: ${escapeHtml(mosque.imamName)}` : ''}</div>
+                <div class="sync-note">المسجلون: ${Number(mosqueTotals.activeBeneficiaries ?? mosque.activeBeneficiaries ?? mosque.beneficiaryCount ?? 0)} — المداخيل: ${fmtMoney(mosqueTotals.totalIncome ?? mosque.totalIncome ?? 0)} — الرصيد: ${fmtMoney(mosqueBalances.total ?? mosque.totalBalance ?? 0)}</div>
               </div>
-              <button type="button" class="btn btn-refresh" data-mosque-index="${index}">اطلاع</button>
-            </div>`).join('')
+              <div class="dean-mosque-actions">
+                <button type="button" class="btn btn-refresh" data-mosque-index="${index}" ${mosqueId ? '' : 'disabled'}>عرض التفاصيل<br><small>المسجلون والمداخيل</small></button>
+                ${mosqueId ? '' : '<div class="sync-note">معرّف المسجد غير متاح</div>'}
+              </div>
+            </div>`;
+        }).join('')
         : '<p class="sync-note">لا توجد مساجد متاحة للعرض حالياً.</p>';
       listEl.querySelectorAll('button[data-mosque-index]').forEach((button) => {
         button.addEventListener('click', () => {
           const mosque = currentDeanMobileMosques[Number(button.dataset.mosqueIndex)];
-          const mosqueId = mosque && (mosque.mosqueId || mosque.mosque_id || mosque.id);
-          if (mosqueId) openDeanMobileMosqueDetail(mosqueId);
+          const mosqueId = getDeanMobileMosqueId(mosque);
+          if (!mosqueId) {
+            showBox('dash-msg', 'تعذر فتح التفاصيل لأن السحابة لم تُرجع معرّف هذا المسجد.', 'err');
+            return;
+          }
+          openDeanMobileMosqueDetail(mosqueId, 'city');
         });
       });
 
       document.getElementById('dean-mobile-detail').style.display = 'none';
+      document.getElementById('dean-mobile-own-detail').style.display = 'none';
       document.getElementById('dean-mobile-view').style.display = 'block';
       document.getElementById('mobile-nav-tabs').style.display = 'none';
       ['stats', 'ben', 'tx', 'doc'].forEach((tab) => {
         document.getElementById(`section-${tab}`).style.display = 'none';
       });
+      switchDeanMobileSection(ownMosqueId ? 'own' : 'city');
     }
 
-    async function openDeanMobileMosqueDetail(mosqueId) {
+    function switchDeanMobileSection(section) {
+      const own = section === 'own';
+      document.getElementById('dean-mobile-own-view').style.display = own ? 'block' : 'none';
+      document.getElementById('dean-mobile-city-view').style.display = own ? 'none' : 'block';
+      document.getElementById('dean-mobile-tab-own').classList.toggle('active', own);
+      document.getElementById('dean-mobile-tab-city').classList.toggle('active', !own);
+      if (own && currentDeanMobileOwnMosqueId) {
+        openDeanMobileMosqueDetail(currentDeanMobileOwnMosqueId, 'own');
+      }
+    }
+
+    function getDeanMobileMosqueId(mosque) {
+      if (!mosque || typeof mosque !== 'object') return '';
+      return mosque.mosqueId || mosque.mosque_id || mosque.id || mosque.p_mosque_id || '';
+    }
+
+    function getDeanMobileSource(source) {
+      const key = String(source || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+      if (['boxes', 'box', 'mosque_boxes', 'صندوق', 'الصناديق', 'صناديق_المسجد'].includes(key)) return 'boxes';
+      if (['sadaqah_imam', 'sadaqa_imam', 'imam_sadaqah', 'صدقة_الإمام', 'صدقات_الإمام'].includes(key)) return 'sadaqah_imam';
+      if (['zakat_mal', 'zakat_al_mal', 'زكاة_المال'].includes(key)) return 'zakat_mal';
+      if (['zakat_fitr', 'fitr', 'زكاة_الفطر'].includes(key)) return 'zakat_fitr';
+      return 'other';
+    }
+
+    function renderDeanMobileFinance(res, balances, totals) {
+      const transactions = Array.isArray(res.transactions) ? res.transactions
+        : (Array.isArray(res.p_transactions) ? res.p_transactions
+        : (Array.isArray(res.finance?.transactions) ? res.finance.transactions
+          : (Array.isArray(res.financialTransactions) ? res.financialTransactions
+            : (Array.isArray(res.moneyTransactions) ? res.moneyTransactions
+              : (Array.isArray(res.ledger) ? res.ledger
+                : (Array.isArray(res.summary?.transactions) ? res.summary.transactions : []))))));
+      const incomeBreakdown = res.incomeBySource || res.incomeByFund || res.finance?.incomeBySource
+        || res.financialBreakdown?.incomeBySource || res.financialBreakdown || totals.incomeBySource
+        || totals.incomeByFund || totals.incomeByCategory || {};
+      const sources = [
+        { id: 'boxes', label: 'صناديق المسجد' },
+        { id: 'sadaqah_imam', label: 'صدقات الإمام' },
+        { id: 'zakat_mal', label: 'زكاة المال' },
+        { id: 'zakat_fitr', label: 'زكاة الفطر' },
+        { id: 'other', label: 'عام / أخرى' }
+      ];
+      const txTotals = Object.fromEntries(sources.map((source) => [source.id, { income: 0, expense: 0 }]));
+      transactions.forEach((tx) => {
+        const source = getDeanMobileSource(tx.source || tx.fund || tx.category);
+        if (!txTotals[source]) return;
+        const amount = Number(tx.amount) || 0;
+        const type = String(tx.type || tx.transactionType || tx.operation || '').toLowerCase();
+        if (['income', 'deposit', 'مدخول', 'دخل', 'إيداع'].includes(type)) txTotals[source].income += amount;
+        else if (['expense', 'withdrawal', 'expense', 'صرف', 'مصروف'].includes(type)) txTotals[source].expense += amount;
+      });
+
+      const lookupIncome = (source) => {
+        if (Array.isArray(incomeBreakdown)) {
+          const item = incomeBreakdown.find((entry) => entry && getDeanMobileSource(entry.source || entry.fund || entry.category) === source.id);
+          if (!item) return null;
+          return Number(item.totalIncome ?? item.income ?? item.amount ?? item.total);
+        }
+        const aliases = {
+          boxes: ['boxes', 'mosque_boxes', 'صناديق_المسجد'],
+          sadaqah_imam: ['sadaqah_imam', 'sadaqa_imam', 'صدقات_الإمام'],
+          zakat_mal: ['zakat_mal', 'zakat_al_mal', 'زكاة_المال'],
+          zakat_fitr: ['zakat_fitr', 'fitr', 'زكاة_الفطر'],
+          other: ['general', 'other', 'عام_أخرى']
+        }[source.id];
+        for (const key of aliases) {
+          if (incomeBreakdown && Object.prototype.hasOwnProperty.call(incomeBreakdown, key)) {
+            const value = incomeBreakdown[key];
+            return Number(typeof value === 'object' && value !== null
+              ? value.totalIncome ?? value.income ?? value.amount ?? value.total
+              : value);
+          }
+        }
+        return null;
+      };
+      const hasIncomeData = transactions.length > 0
+        || (Array.isArray(incomeBreakdown) ? incomeBreakdown.length > 0 : Object.keys(incomeBreakdown || {}).length > 0);
+
+      const financeCards = sources.map((source) => {
+        const income = transactions.length ? txTotals[source.id].income : lookupIncome(source);
+        const expense = transactions.length ? txTotals[source.id].expense : null;
+        return `<div class="dean-finance-card">
+          <strong>${source.label}</strong>
+          <span>إجمالي المداخيل: ${income === null || Number.isNaN(income) ? 'غير متوفر' : fmtMoney(income)}</span><br>
+          <span>المصاريف: ${expense === null ? 'غير متوفر' : fmtMoney(expense)}</span><br>
+          <span>الرصيد الحالي: ${balances[source.id] === undefined ? 'غير متوفر' : fmtMoney(balances[source.id])}</span>
+        </div>`;
+      }).join('');
+      const movementRows = transactions.length
+        ? [...transactions].sort((a, b) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || ''))).map((tx) => {
+          const type = String(tx.type || tx.transactionType || tx.operation || '').toLowerCase();
+          const isIncome = ['income', 'deposit', 'مدخول', 'دخل', 'إيداع'].includes(type);
+          const label = isIncome ? 'مدخول' : (['expense', 'withdrawal', 'صرف', 'مصروف'].includes(type) ? 'مصروف' : 'حركة');
+          const source = sources.find((item) => item.id === getDeanMobileSource(tx.source || tx.fund || tx.category));
+          return `<div class="dean-roster-item">
+            <strong>${escapeHtml(label)} — ${escapeHtml(source?.label || tx.source || tx.fund || 'مصدر غير محدد')}</strong>
+            <div class="sync-note">${escapeHtml(tx.date || tx.createdAt || 'بدون تاريخ')} — ${fmtMoney(tx.amount || 0)}</div>
+            ${tx.note || tx.description ? `<div>${escapeHtml(tx.note || tx.description)}</div>` : ''}
+          </div>`;
+        }).join('')
+        : '<p class="sync-note">لا توجد حركات مالية مفصلة في بيانات هذا المسجد.</p>';
+
+      return `<h3 style="color:#0f5132; margin:16px 0 8px;">التدقيق المالي حسب الصندوق</h3>
+        ${hasIncomeData ? '' : '<p class="sync-note">ملحوظة: لم تُرجع السحابة إجمالي المداخيل المفصل أو سجل الحركات؛ المعروض أدناه هو الرصيد الحالي لكل صندوق فقط.</p>'}
+        <div class="dean-finance-grid">${financeCards}</div>
+        <h3 style="color:#0f5132; margin:16px 0 8px;">سجل المداخيل والمصاريف</h3>${movementRows}`;
+    }
+
+    async function openDeanMobileMosqueDetail(mosqueId, view = 'city') {
       const creds = getCreds();
       if (!creds || !mosqueId) return;
-      const detailEl = document.getElementById('dean-mobile-detail');
-      const contentEl = document.getElementById('dean-mobile-detail-content');
+      const own = view === 'own';
+      const detailEl = document.getElementById(own ? 'dean-mobile-own-detail' : 'dean-mobile-detail');
+      const contentEl = document.getElementById(own ? 'dean-mobile-own-detail-content' : 'dean-mobile-detail-content');
+      const titleEl = document.getElementById(own ? 'dean-mobile-own-detail-title' : 'dean-mobile-detail-title');
       detailEl.style.display = 'block';
       contentEl.textContent = 'جاري تحميل بيانات المسجد...';
+      detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       try {
         const res = await callRpc('get_dean_mobile_mosque_details', {
           p_code: creds.code,
@@ -844,12 +1024,15 @@
         if (!res || !res.ok) {
           throw new Error((res && res.error) || 'تعذر جلب تفاصيل المسجد.');
         }
-        const mosque = res.mosque || {};
-        const balances = res.balances || res.summary?.balances || {};
-        const totals = res.totals || res.summary?.totals || {};
-        const beneficiaries = Array.isArray(res.beneficiaries) ? res.beneficiaries : [];
+        const detail = res.detail || res;
+        const mosque = detail.mosque || detail.p_mosque || {};
+        const balances = detail.balances || detail.p_balances || detail.summary?.balances || {};
+        const totals = detail.totals || detail.p_totals || detail.summary?.totals || {};
+        const beneficiaries = Array.isArray(detail.beneficiaries) ? detail.beneficiaries
+          : (Array.isArray(detail.p_beneficiaries) ? detail.p_beneficiaries
+            : (Array.isArray(detail.registeredBeneficiaries) ? detail.registeredBeneficiaries : []));
         const beneficiaryCount = Number(totals.activeBeneficiaries ?? beneficiaries.length) || 0;
-        document.getElementById('dean-mobile-detail-title').textContent = `🕌 ${mosque.name || 'تفاصيل المسجد'}`;
+        titleEl.textContent = `🕌 ${mosque.name || 'تفاصيل المسجد'}`;
         contentEl.innerHTML = `
           <div class="dean-detail-grid">
             <div class="dean-detail-stat">صناديق المسجد<strong>${fmtMoney(balances.boxes)}</strong></div>
@@ -860,19 +1043,29 @@
             <div class="dean-detail-stat">إجمالي المداخيل<strong>${fmtMoney(totals.totalIncome)}</strong></div>
             <div class="dean-detail-stat">عدد المسجلين<strong>${beneficiaryCount}</strong></div>
           </div>
-          <h3 style="color:#0f5132; margin:16px 0 8px;">قائمة المسجلين (قراءة فقط)</h3>
+          ${renderDeanMobileFinance(detail, balances, totals)}
+          <h3 style="color:#0f5132; margin:16px 0 8px;">قائمة المسجلين — قراءة فقط (${beneficiaries.length})</h3>
           ${beneficiaries.length ? beneficiaries.map((beneficiary) => `
-            <div class="dist-item">
-              <strong>${escapeHtml(beneficiary.fullName || 'بدون اسم')}</strong>
-              <div class="sync-note">${escapeHtml(beneficiary.categoryName || '')} — بطاقة: ${escapeHtml(beneficiary.nationalId || 'غير متوفرة')} — الأفراد: ${Number(beneficiary.familySize) || 1}</div>
-            </div>`).join('') : '<p class="sync-note">لا توجد ملفات مسجلين معروضة.</p>'}`;
+            <div class="dean-roster-item">
+              <strong>${escapeHtml(beneficiary.fullName || beneficiary.full_name || 'بدون اسم')}</strong>
+              <div class="sync-note">الصنف: ${escapeHtml(beneficiary.categoryName || beneficiary.category_name || 'غير مصنف')} — رقم الملف: ${escapeHtml(beneficiary.fileNumber || beneficiary.file_number || 'غير متوفر')}</div>
+              <div class="sync-note">رقم البطاقة: ${escapeHtml(beneficiary.nationalId || beneficiary.national_id || 'غير متوفر')} — الهاتف: ${escapeHtml(beneficiary.phone || 'غير متوفر')}</div>
+              <div class="sync-note">عدد أفراد الأسرة: ${Number(beneficiary.familySize ?? beneficiary.family_size) || 1} — الحالة: ${escapeHtml(beneficiary.status || 'نشط')}</div>
+            </div>`).join('') : '<p class="sync-note">لا توجد ملفات مسجلين معروضة من السحابة.</p>'}`;
+        detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } catch (error) {
         contentEl.textContent = error.message || 'تعذر تحميل بيانات المسجد.';
       }
     }
 
-    function closeDeanMobileMosqueDetail() {
+    function closeDeanMobileMosqueDetail(view = 'city') {
+      if (view === 'own') {
+        document.getElementById('dean-mobile-own-detail').style.display = 'none';
+        document.getElementById('dean-mobile-own-status').textContent = 'أُغلقت التفاصيل. اضغط تبويب «مسجدي» لإعادة فتحها.';
+        return;
+      }
       document.getElementById('dean-mobile-detail').style.display = 'none';
+      document.getElementById('dean-mobile-mosques').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     function renderQueue() {
