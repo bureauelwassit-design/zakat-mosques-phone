@@ -185,7 +185,7 @@
     <div id="login-card" class="card">
       <div class="card-title">🔑 دخول المسجد أو العميد</div>
       <div id="login-err" class="alert-box alert-err"></div>
-      <p class="sync-note">للتسجيل المباشر للمستفيدين وتسجيل المالية وتصوير الوثائق وإرسالها، استخدم كود المسجد وPIN الهاتف. كود العميد للقراءة والتدقيق فقط. لا يحتاج الإمام إلى سكانر؛ يمكنه تصوير البطاقة أو الملف بكاميرا الهاتف.</p>
+      <p class="sync-note">كود المسجد يتيح التسجيل وتصوير الوثائق. كود العميد يتيح العمل في «مسجدي» والقراءة فقط في بقية مساجد البلدية. يمكن تصوير البطاقة أو الملف بكاميرا الهاتف دون سكانر.</p>
       <div class="form-group">
         <label>كود تفعيل المسجد أو العميد (نفس كود الحاسوب)</label>
         <input type="text" id="inp-code" class="code-input" autocomplete="username" autocapitalize="characters" placeholder="مثال: MD-1000" style="text-transform:uppercase;">
@@ -216,15 +216,10 @@
         </div>
         <div id="dean-mobile-own-view" style="display:none;">
           <div class="card">
-            <div class="card-title">🕌 بيانات مسجدي — قراءة فقط</div>
+            <div class="card-title">🕌 مسجدي — تسجيل ومزامنة وصور</div>
             <div id="dean-mobile-own-status" class="sync-note">جاري تحميل بيانات المسجد...</div>
-          </div>
-          <div id="dean-mobile-own-detail" class="card" style="display:none;">
-            <div class="card-title">
-              <span id="dean-mobile-own-detail-title">مسجدي</span>
-              <button type="button" class="btn btn-logout" onclick="closeDeanMobileMosqueDetail('own')">إغلاق التفاصيل</button>
-            </div>
-            <div id="dean-mobile-own-detail-content"></div>
+            <div class="sync-note">استخدم تبويبات «مستفيد» و«مالية» و«للحاسوب» أدناه للعمل على مسجدك. تبويب البلدية يبقى للقراءة فقط.</div>
+            <button type="button" class="btn btn-refresh" id="dean-mobile-own-detail-toggle" style="margin-top:10px;" onclick="toggleDeanMobileOwnDetails()">📋 عرض سجل مسجدي التفصيلي</button>
           </div>
         </div>
         <div id="dean-mobile-city-view" style="display:none;">
@@ -252,6 +247,14 @@
         <button class="nav-tab" id="tab-ben" onclick="switchTab('ben')">👤 مستفيد</button>
         <button class="nav-tab" id="tab-tx" onclick="switchTab('tx')">💰 مالية</button>
         <button class="nav-tab" id="tab-doc" onclick="switchTab('doc')">📷 للحاسوب</button>
+      </div>
+
+      <div id="dean-mobile-own-detail" class="card" style="display:none;">
+        <div class="card-title">
+          <span id="dean-mobile-own-detail-title">مسجدي</span>
+          <button type="button" class="btn btn-logout" onclick="closeDeanMobileMosqueDetail('own')">إغلاق التفاصيل</button>
+        </div>
+        <div id="dean-mobile-own-detail-content"></div>
       </div>
 
       <!-- تبويب 1: الإحصائيات -->
@@ -510,6 +513,10 @@
     let latestDocDataUrl = '';
     let currentDeanMobileMosques = [];
     let currentDeanMobileOwnMosqueId = '';
+    let currentDeanMobileOwnDashboard = null;
+    let currentDeanMobilePayload = null;
+    let currentMobileRole = 'mosque';
+    let currentDeanMobileOwnDetailLoaded = false;
 
     function escapeHtml(text) {
       return String(text || '')
@@ -729,15 +736,18 @@
       if (!file) {
         latestDocDataUrl = '';
         previewEl.style.display = 'none';
+        hideBox('doc-msg');
         return;
       }
       try {
         latestDocDataUrl = await compressImageFile(file, 1100, 0.62);
         previewEl.src = latestDocDataUrl;
         previewEl.style.display = 'block';
+        hideBox('doc-msg');
       } catch {
         latestDocDataUrl = '';
         previewEl.style.display = 'none';
+        showBox('doc-msg', 'تعذر تجهيز الصورة. أعد تصويرها أو اختر صورة أصغر ثم حاول مجدداً.', 'err');
       }
     }
 
@@ -826,9 +836,18 @@
       currentDeanMobileMosques = mosques;
       const ownMosque = data.ownMosque || data.personalMosque || dean.ownMosque || dean.mosque || data.mosque || {};
       const ownMosqueId = getDeanMobileMosqueId(ownMosque)
+        || data.ownMosqueId || data.own_mosque_id || dean.ownMosqueId || dean.own_mosque_id
         || dean.mosqueId || dean.mosque_id
         || getDeanMobileMosqueId(mosques.find((mosque) => mosque && (mosque.isMine || mosque.is_mine || mosque.isOwnMosque)));
       currentDeanMobileOwnMosqueId = ownMosqueId || '';
+      currentDeanMobileOwnDetailLoaded = false;
+      currentDeanMobilePayload = data;
+      const ownSummary = data.ownMosqueSummary || data.ownSummary || data.personalSummary || ownMosque.summary || {};
+      currentDeanMobileOwnDashboard = {
+        mosque: ownMosque,
+        summary: ownSummary.summary || ownSummary,
+        recentInbox: data.ownRecentInbox || ownMosque.recentInbox || []
+      };
 
       const sumMosqueValue = (selector) => mosques.reduce((sum, mosque) => sum + (Number(selector(mosque)) || 0), 0);
       const mosqueCount = Number(totals.totalMosques ?? summary.mosqueCount ?? mosques.length) || 0;
@@ -851,8 +870,8 @@
         <div class="dean-detail-stat">الأرصدة المتاحة<strong>${fmtMoney(totalBalance)}</strong></div>`;
 
       document.getElementById('dean-mobile-own-status').textContent = ownMosqueId
-        ? `المسجد المرتبط بحساب العميد: ${ownMosque.name || ownMosque.mosqueName || 'مسجدي'}. تُعرض بياناته التفصيلية للقراءة فقط.`
-        : 'لم تُرجع السحابة معرّف مسجد خاصاً بحساب العميد. يمكن متابعة تفاصيل بقية المساجد من تبويب «مساجد البلدية».';
+        ? `المسجد المرتبط بحساب العميد: ${ownMosque.name || ownMosque.mosqueName || 'مسجدي'}. يمكنك التسجيل وتسجيل المالية وإرسال الصور من التبويبات أدناه.`
+        : 'لم تُرجع السحابة معرّف مسجد العميد لعرض بياناته، لكن تبويبات التسجيل والصور في «مسجدي» متاحة؛ يعتمد قبول الإرسال على صلاحية كود العميد في السحابة.';
 
       const listEl = document.getElementById('dean-mobile-mosques');
       listEl.innerHTML = mosques.length
@@ -893,7 +912,7 @@
       ['stats', 'ben', 'tx', 'doc'].forEach((tab) => {
         document.getElementById(`section-${tab}`).style.display = 'none';
       });
-      switchDeanMobileSection(ownMosqueId ? 'own' : 'city');
+      switchDeanMobileSection('own');
     }
 
     function switchDeanMobileSection(section) {
@@ -902,9 +921,46 @@
       document.getElementById('dean-mobile-city-view').style.display = own ? 'none' : 'block';
       document.getElementById('dean-mobile-tab-own').classList.toggle('active', own);
       document.getElementById('dean-mobile-tab-city').classList.toggle('active', !own);
-      if (own && currentDeanMobileOwnMosqueId) {
-        openDeanMobileMosqueDetail(currentDeanMobileOwnMosqueId, 'own');
+      const mobileTabs = document.getElementById('mobile-nav-tabs');
+      mobileTabs.style.display = own ? 'grid' : 'none';
+      if (own) {
+        document.getElementById('dean-mobile-own-detail').style.display = 'none';
+        document.getElementById('dean-mobile-own-detail-toggle').textContent = '📋 عرض سجل مسجدي التفصيلي';
+        renderMosqueDashboard(currentDeanMobileOwnDashboard || { mosque: {}, summary: {} }, true);
+      } else {
+        document.getElementById('dean-mobile-own-detail').style.display = 'none';
+        ['stats', 'ben', 'tx', 'doc'].forEach((tab) => {
+          document.getElementById(`section-${tab}`).style.display = 'none';
+        });
+        const dean = currentDeanMobilePayload?.dean || currentDeanMobilePayload?.mosque || {};
+        const summary = currentDeanMobilePayload?.summary || {};
+        document.getElementById('hdr-title').textContent = `🏛️ لوحة عميد البلدية${dean.deanName ? ` — ${dean.deanName}` : ''}`;
+        document.getElementById('hdr-sub').textContent = `${dean.baladiyaName || summary.baladiyaName || ''} / ${dean.wilayaName || summary.wilayaName || ''} — للاطلاع والقراءة فقط`;
       }
+      if (own && currentDeanMobileOwnMosqueId) {
+        openDeanMobileMosqueDetail(currentDeanMobileOwnMosqueId, 'own', false);
+      }
+    }
+
+    function toggleDeanMobileOwnDetails() {
+      const panel = document.getElementById('dean-mobile-own-detail');
+      const button = document.getElementById('dean-mobile-own-detail-toggle');
+      if (panel.style.display === 'block') {
+        panel.style.display = 'none';
+        button.textContent = '📋 عرض سجل مسجدي التفصيلي';
+        return;
+      }
+      if (!currentDeanMobileOwnMosqueId) {
+        showBox('dash-msg', 'تعذر تحميل سجل المسجد لأن كود العميد غير مرتبط بمعرّف مسجد في بيانات السحابة.', 'err');
+        return;
+      }
+      if (currentDeanMobileOwnDetailLoaded) {
+        panel.style.display = 'block';
+        button.textContent = 'إخفاء سجل مسجدي التفصيلي';
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      openDeanMobileMosqueDetail(currentDeanMobileOwnMosqueId, 'own', true);
     }
 
     function getDeanMobileMosqueId(mosque) {
@@ -1005,16 +1061,16 @@
         <h3 style="color:#0f5132; margin:16px 0 8px;">سجل المداخيل والمصاريف</h3>${movementRows}`;
     }
 
-    async function openDeanMobileMosqueDetail(mosqueId, view = 'city') {
+    async function openDeanMobileMosqueDetail(mosqueId, view = 'city', showDetails = true) {
       const creds = getCreds();
       if (!creds || !mosqueId) return;
       const own = view === 'own';
       const detailEl = document.getElementById(own ? 'dean-mobile-own-detail' : 'dean-mobile-detail');
       const contentEl = document.getElementById(own ? 'dean-mobile-own-detail-content' : 'dean-mobile-detail-content');
       const titleEl = document.getElementById(own ? 'dean-mobile-own-detail-title' : 'dean-mobile-detail-title');
-      detailEl.style.display = 'block';
+      detailEl.style.display = showDetails ? 'block' : 'none';
       contentEl.textContent = 'جاري تحميل بيانات المسجد...';
-      detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (showDetails) detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       try {
         const res = await callRpc('get_dean_mobile_mosque_details', {
           p_code: creds.code,
@@ -1025,13 +1081,45 @@
           throw new Error((res && res.error) || 'تعذر جلب تفاصيل المسجد.');
         }
         const detail = res.detail || res;
-        const mosque = detail.mosque || detail.p_mosque || {};
+        const mosque = { ...(currentDeanMobileOwnDashboard?.mosque || {}), ...(detail.mosque || detail.p_mosque || {}) };
         const balances = detail.balances || detail.p_balances || detail.summary?.balances || {};
         const totals = detail.totals || detail.p_totals || detail.summary?.totals || {};
         const beneficiaries = Array.isArray(detail.beneficiaries) ? detail.beneficiaries
           : (Array.isArray(detail.p_beneficiaries) ? detail.p_beneficiaries
             : (Array.isArray(detail.registeredBeneficiaries) ? detail.registeredBeneficiaries : []));
         const beneficiaryCount = Number(totals.activeBeneficiaries ?? beneficiaries.length) || 0;
+        if (own) {
+          const categoryCounts = new Map();
+          let memberCount = 0;
+          let completeCount = 0;
+          beneficiaries.forEach((beneficiary) => {
+            const categoryName = beneficiary.categoryName || beneficiary.category_name || beneficiary.category || 'غير مصنف';
+            const category = categoryCounts.get(categoryName) || { name: categoryName, activeCount: 0, membersCount: 0 };
+            const familySize = Number(beneficiary.familySize ?? beneficiary.family_size) || 1;
+            category.activeCount++;
+            category.membersCount += familySize;
+            memberCount += familySize;
+            if (beneficiary.isComplete === true || beneficiary.is_complete === true) completeCount++;
+            categoryCounts.set(categoryName, category);
+          });
+          const ownSummary = {
+            totals: {
+              totalActive: Number(totals.totalActive ?? totals.activeBeneficiaries ?? beneficiaryCount) || 0,
+              totalMembers: Number(totals.totalMembers ?? memberCount) || 0,
+              totalComplete: Number(totals.totalComplete ?? totals.completeBeneficiaries ?? completeCount) || 0,
+              totalIncomplete: Number(totals.totalIncomplete ?? Math.max(0, beneficiaryCount - completeCount)) || 0
+            },
+            balances,
+            categories: [...categoryCounts.values()],
+            recentDistributions: detail.distributions || detail.p_distributions || []
+          };
+          currentDeanMobileOwnDashboard = {
+            mosque,
+            summary: ownSummary,
+            recentInbox: detail.recentInbox || currentDeanMobileOwnDashboard?.recentInbox || []
+          };
+          renderMosqueDashboard(currentDeanMobileOwnDashboard, true, false);
+        }
         titleEl.textContent = `🕌 ${mosque.name || 'تفاصيل المسجد'}`;
         contentEl.innerHTML = `
           <div class="dean-detail-grid">
@@ -1052,16 +1140,25 @@
               <div class="sync-note">رقم البطاقة: ${escapeHtml(beneficiary.nationalId || beneficiary.national_id || 'غير متوفر')} — الهاتف: ${escapeHtml(beneficiary.phone || 'غير متوفر')}</div>
               <div class="sync-note">عدد أفراد الأسرة: ${Number(beneficiary.familySize ?? beneficiary.family_size) || 1} — الحالة: ${escapeHtml(beneficiary.status || 'نشط')}</div>
             </div>`).join('') : '<p class="sync-note">لا توجد ملفات مسجلين معروضة من السحابة.</p>'}`;
-        detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (own) {
+          currentDeanMobileOwnDetailLoaded = true;
+          document.getElementById('dean-mobile-own-detail-toggle').textContent =
+            showDetails ? 'إخفاء سجل مسجدي التفصيلي' : '📋 عرض سجل مسجدي التفصيلي';
+        }
+        if (showDetails) detailEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } catch (error) {
         contentEl.textContent = error.message || 'تعذر تحميل بيانات المسجد.';
+        if (own) {
+          currentDeanMobileOwnDetailLoaded = false;
+          document.getElementById('dean-mobile-own-status').textContent = `تعذر تحميل بيانات مسجدي: ${error.message || 'تحقق من اتصال الإنترنت وصلاحية كود العميد.'}`;
+        }
       }
     }
 
     function closeDeanMobileMosqueDetail(view = 'city') {
       if (view === 'own') {
         document.getElementById('dean-mobile-own-detail').style.display = 'none';
-        document.getElementById('dean-mobile-own-status').textContent = 'أُغلقت التفاصيل. اضغط تبويب «مسجدي» لإعادة فتحها.';
+        document.getElementById('dean-mobile-own-detail-toggle').textContent = '📋 عرض سجل مسجدي التفصيلي';
         return;
       }
       document.getElementById('dean-mobile-detail').style.display = 'none';
@@ -1131,6 +1228,7 @@
     }
 
     function renderDashboard(data) {
+      currentMobileRole = data.role === 'dean' ? 'dean' : 'mosque';
       if (data.role === 'dean') {
         renderDeanMobileDashboard(data);
         const dt = data.updatedAt ? new Date(data.updatedAt).toLocaleString('ar-DZ') : '-';
@@ -1140,9 +1238,13 @@
         return;
       }
 
-      document.getElementById('dean-mobile-view').style.display = 'none';
+      renderMosqueDashboard(data);
+    }
+
+    function renderMosqueDashboard(data, preserveDeanView = false, resetTab = true) {
+      if (!preserveDeanView) document.getElementById('dean-mobile-view').style.display = 'none';
       document.getElementById('mobile-nav-tabs').style.display = 'grid';
-      switchTab('stats');
+      if (resetTab) switchTab('stats');
       const m = data.mosque || {};
       const s = data.summary || {};
       const totals = s.totals || {};
@@ -1200,11 +1302,17 @@
       if (item.record_type === 'beneficiary' && (item.id_hash || item.spouse_hash)) {
         const check = await checkNationalIdAvailability(creds, item.id_hash, item.spouse_hash);
         const duplicate = Boolean(check && (check.duplicate || check.conflict || check.is_duplicate || check.available === false));
-        if (!check || check.ok !== true || duplicate) {
+        if (duplicate) {
           return {
             ok: false,
             duplicate: true,
-            error: (check && check.error) || 'هذا الرقم مسجل مسبقاً أو تعذر تأكيد خلوه من التكرار.'
+            error: (check && check.error) || 'رقم البطاقة مسجل مسبقاً ولا يمكن إرسال الملف.'
+          };
+        }
+        if (!check || check.ok !== true) {
+          return {
+            ok: false,
+            error: (check && check.error) || 'تعذر التحقق من رقم البطاقة؛ بقي التسجيل محفوظاً لإعادة المحاولة.'
           };
         }
       }
@@ -1231,19 +1339,31 @@
 
     async function flushQueue() {
       const creds = getCreds();
-      if (!creds) return { sent: 0, rejected: [] };
+      if (!creds) return { sent: 0, rejected: [], failed: [] };
       const queue = getQueue();
-      if (!queue.length) return { sent: 0, rejected: [] };
+      if (!queue.length) return { sent: 0, rejected: [], failed: [] };
       if (!navigator.onLine) {
         showBox('dash-msg', 'لا يوجد اتصال بالإنترنت حالياً؛ التسجيلات محفوظة في الطابور.', 'warn');
-        return { sent: 0, rejected: [] };
+        return { sent: 0, rejected: [], failed: [] };
       }
 
       const remaining = [];
       const rejected = [];
+      const failed = [];
       let sentCount = 0;
+      const currentAccountHash = await sha256Hex(creds.code);
 
       for (const item of queue) {
+        if (item.account_hash && item.account_hash !== currentAccountHash) {
+          remaining.push(item);
+          failed.push('يوجد عنصر محفوظ لحساب مسجد آخر؛ لم يُرسل تحت هذا الحساب.');
+          continue;
+        }
+        if (!item.account_hash && currentMobileRole === 'dean') {
+          remaining.push(item);
+          failed.push('يوجد عنصر قديم بلا ارتباط مؤكد بالمسجد؛ سجّل الدخول بكود المسجد الذي أُنشئ منه.');
+          continue;
+        }
         try {
           const res = await sendQueueItem(creds, item);
           if (res && res.ok) {
@@ -1252,9 +1372,11 @@
             rejected.push(res.error || 'بيانات مكررة مسبقاً.');
           } else {
             remaining.push(item);
+            failed.push((res && res.error) || 'رفض الخادم إرسال عنصر من الطابور.');
           }
-        } catch {
+        } catch (error) {
           remaining.push(item);
+          failed.push(error.message || 'تعذر الاتصال بخدمة إرسال الهاتف.');
         }
       }
 
@@ -1262,11 +1384,13 @@
 
       if (rejected.length > 0) {
         showBox('dash-msg', rejected.join(' | '), 'err');
+      } else if (failed.length > 0) {
+        showBox('dash-msg', `تعذر إرسال ${failed.length} عنصر؛ حُفظت لإعادة المحاولة. ${failed[0]}`, 'err');
       } else if (sentCount > 0) {
         showBox('dash-msg', `تمت مزامنة ${sentCount} عنصر مع الحاسوب بنجاح.`, 'ok');
       }
 
-      return { sent: sentCount, rejected };
+      return { sent: sentCount, rejected, failed };
     }
 
     async function syncAll(showNotice = false) {
@@ -1274,9 +1398,7 @@
       if (!creds) return;
       hideBox('dash-msg');
 
-      if (navigator.onLine && JSON.parse(localStorage.getItem(CACHE_KEY) || '{}').role !== 'dean') {
-        await flushQueue();
-      }
+      if (navigator.onLine) await flushQueue();
 
       try {
         const res = await callRpc('get_mosque_mobile_summary', {
@@ -1325,7 +1447,7 @@
         localStorage.setItem(CACHE_KEY, JSON.stringify(res));
         setTodayDate();
         renderDashboard(res);
-        if (res.role !== 'dean') await flushQueue();
+        await flushQueue();
       } catch {
         showBox('login-err', 'تعذر الاتصال بالإنترنت. تأكد من الاتصال عند الدخول لأول مرة.', 'err');
       }
@@ -1348,6 +1470,7 @@
 
       const rawNid = document.getElementById('ben-nid').value.trim();
       const rawSpouseNid = document.getElementById('ben-spouse-nid').value.trim();
+      const accountHash = await sha256Hex(creds.code);
       const idHash = rawNid ? await sha256Hex(rawNid) : '';
       const spouseHash = rawSpouseNid ? await sha256Hex(rawSpouseNid) : '';
       if ((idHash || spouseHash) && navigator.onLine) {
@@ -1374,6 +1497,7 @@
         },
         id_hash: idHash,
         spouse_hash: spouseHash,
+        account_hash: accountHash,
         queuedAt: new Date().toISOString()
       };
 
@@ -1399,6 +1523,8 @@
         syncAll(false);
       } else if (res.rejected.length > 0) {
         showBox('ben-msg', res.rejected.join(' | '), 'err');
+      } else if (res.failed && res.failed.length > 0) {
+        showBox('ben-msg', `تعذر اعتماد التسجيل من الخادم؛ بقي محفوظاً لإعادة المحاولة. ${res.failed[0]}`, 'err');
       } else {
         showBox('ben-msg', 'تعذر الإرسال الفوري لضعف الشبكة؛ التسجيل محفوظ وسيُرسل تلقائياً.', 'warn');
       }
@@ -1416,6 +1542,7 @@
         return;
       }
 
+      const accountHash = await sha256Hex(creds.code);
       const item = {
         client_uid: createClientUid(),
         record_type: 'transaction',
@@ -1428,6 +1555,7 @@
           notes: document.getElementById('tx-notes').value.trim(),
           source: 'mobile_imam'
         },
+        account_hash: accountHash,
         queuedAt: new Date().toISOString()
       };
 
@@ -1449,6 +1577,8 @@
       if (!stillPending && res.rejected.length === 0) {
         showBox('tx-msg', 'تم حفظ العملية ومزامنتها مع الحاسوب بنجاح.', 'ok');
         syncAll(false);
+      } else if (res.failed && res.failed.length > 0) {
+        showBox('tx-msg', `تعذر اعتماد العملية من الخادم؛ بقيت محفوظة لإعادة المحاولة. ${res.failed[0]}`, 'err');
       } else if (stillPending) {
         showBox('tx-msg', 'تعذر الإرسال الفوري لضعف الشبكة؛ العملية محفوظة وستُعاد المحاولة تلقائياً.', 'warn');
       }
@@ -1465,6 +1595,7 @@
         return;
       }
 
+      const accountHash = await sha256Hex(creds.code);
       const item = {
         client_uid: createClientUid(),
         record_type: 'document_scan',
@@ -1474,6 +1605,7 @@
           imageBase64: latestDocDataUrl,
           source: 'mobile_imam'
         },
+        account_hash: accountHash,
         queuedAt: new Date().toISOString()
       };
 
@@ -1496,7 +1628,11 @@
         showBox('doc-msg', 'تم إرسال الصورة إلى الحاسوب بنجاح لإكمال التسجيل.', 'ok');
         syncAll(false);
       } else if (stillPending) {
-        showBox('doc-msg', 'تعذر الإرسال الفوري لضعف الشبكة؛ الصورة محفوظة وستُرسل تلقائياً.', 'warn');
+        if (res.failed && res.failed.length > 0) {
+          showBox('doc-msg', `تعذر قبول الصورة من الخادم؛ بقيت محفوظة لإعادة المحاولة. ${res.failed[0]}`, 'err');
+        } else {
+          showBox('doc-msg', 'تعذر الإرسال الفوري لضعف الشبكة؛ الصورة محفوظة وستُرسل تلقائياً.', 'warn');
+        }
       }
     }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zakat-imam-v5';
+const CACHE_NAME = 'zakat-imam-v6';
 const APP_SCOPE = new URL('./', self.location.href);
 const ASSETS = ['./index.html', './manifest.json', './icon.png'];
 
